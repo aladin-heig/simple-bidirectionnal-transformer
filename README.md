@@ -1,252 +1,122 @@
-# Transformer Block - Projet d'Accélération Matérielle
+# Transformer Block - Hardware Acceleration Project
 
-## 📚 Contexte Académique
+## Overview
 
-Ce projet est un **exercice pédagogique** dont l'objectif principal est l'**étude et la mise en œuvre de techniques d'accélération matérielle** sur CPU (OpenMP) et GPU (CUDA/cuBLAS/cuDNN).
+This project implements a **Transformer encoder block** (GPT-2/BERT architecture) with hardware acceleration using **OpenMP** (CPU) and **CUDA/cuBLAS** (GPU).
 
-> **Note importante** : L'implémentation du Transformer elle-même n'est pas l'objectif de ce projet. La base de code a été générée avec l'assistance de **Claude Opus 4.5** pour obtenir rapidement une implémentation de référence propre et fonctionnelle, permettant de se concentrer sur les aspects d'optimisation et de parallélisation.
+**Target Platform**: NVIDIA Jetson Orin Nano
 
-## 🎯 Objectifs du Projet
+**Authors**:
+- Iseni Aladin
+- Giovannetti Ismael
 
-1. **Établir un baseline CPU séquentiel** mesurable et correctement profilable
-2. **Identifier les bottlenecks computationnels** via profiling (gprof, Nsight)
-3. **Implémenter des optimisations progressives** :
-   - Parallélisation CPU avec OpenMP
-   - Accélération GPU avec CUDA et cuBLAS
-   - Utilisation de cuDNN pour les opérations standard
-4. **Mesurer et analyser les speedups obtenus**
-5. **Comprendre les enjeux pratiques** de l'optimisation HPC
-
-## 🏗️ Architecture du Transformer
-
-Le code implémente un **bloc Transformer encoder complet** (architecture GPT-2/BERT) :
-
-```
-Input (B, T, C)
-    │
-    ├─────────────────────┐
-    │                     │ (residual)
-    ▼                     │
-LayerNorm1                │
-    │                     │
-    ▼                     │
-Multi-Head Attention      │
-(Bidirectional)           │
-    │                     │
-    ▼                     ▼
-    + ◄───────────────────┘
-    │
-    ├─────────────────────┐
-    │                     │ (residual)
-    ▼                     │
-LayerNorm2                │
-    │                     │
-    ▼                     │
-Feed-Forward Network      │
-(Linear → GELU → Linear)  │
-    │                     │
-    ▼                     ▼
-    + ◄───────────────────┘
-    │
-    ▼
-Output (B, T, C)
-```
-
-## 📁 Structure du Projet
+## Project Structure
 
 ```
 transformer/
-├── include/
-│   └── transformer.h              # Structures, prototypes, macros
-├── src/
-│   ├── matmul.c                   # Multiplication matricielle
-│   ├── layernorm.c                # Normalisation de couche
-│   ├── softmax.c                  # Softmax avec stabilité numérique
-│   ├── gelu.c                     # Activation GELU
-│   ├── attention.c                # Attention multi-têtes bidirectionnelle
-│   └── transformer_block.c        # Assemblage du bloc complet
-├── cuda/                          # (À implémenter) Kernels CUDA
-│   ├── matmul_kernel.cu           # Wrapper cuBLAS
-│   ├── layernorm_kernel.cu        # Kernel LayerNorm
-│   ├── softmax_kernel.cu          # Kernel Softmax
-│   └── gelu_kernel.cu             # Kernel GELU
-├── main.c                         # Driver principal avec timing
-├── Makefile                       # Système de build multi-cible
-└── README.md                      # Ce fichier
+├── baseline/                 # Original sequential CPU implementation
+│   ├── src/                  # Source files (matmul, attention, etc.)
+│   ├── include/              # Header files
+│   ├── main.c                # Driver program
+│   └── Makefile              # Build: make cpu
+│
+├── accelerated/              # Optimized implementation
+│   ├── src/                  # OpenMP-parallelized sources
+│   ├── cuda/                 # cuBLAS GPU implementation
+│   ├── include/              # Headers with CUDA declarations
+│   ├── main.c
+│   └── Makefile              # Build: make cpu_omp, make cuda
+│
+├── report.md                 # Complete analysis report (Stages 2-4)
+├── performances.md           # Course theory reference
+└── README.md                 # This file
 ```
 
-## 🚀 Compilation et Exécution
+## Quick Start
 
-### Pré-requis
-
-- **CPU** : GCC avec support C99
-- **OpenMP** : GCC avec `-fopenmp`
-- **CUDA** (optionnel) : CUDA Toolkit 11.0+, cuBLAS, cuDNN
-
-### Compilation
-
+### Build Baseline
 ```bash
-# CPU séquentiel (baseline)
+cd baseline
 make cpu
-
-# CPU avec OpenMP
-make cpu_omp
-
-# GPU avec CUDA (nécessite implémentation des kernels)
-make cuda
-
-# Build avec profiling (gprof)
-make profile
-
-# Debug avec sanitizers
-make debug
-
-# Tout nettoyer
-make clean
-```
-
-### Exécution
-
-```bash
-# Syntaxe générale
-./transformer_cpu [B] [T] [C] [NH] [iterations]
-
-# Exemples
-
-# Configuration de développement (rapide)
 ./transformer_cpu 4 64 256 4 5
-
-# Configuration de benchmark (standard)
-./transformer_cpu 8 128 768 12 10
-
-# Configuration stress test
-./transformer_cpu 16 256 768 12 5
 ```
 
-**Paramètres** :
-- `B` : Batch size (nombre de séquences en parallèle)
-- `T` : Sequence length (nombre de tokens par séquence)
-- `C` : Embedding dimension (dimension du modèle)
-- `NH` : Number of heads (têtes d'attention, doit diviser C)
-- `iterations` : Nombre d'itérations pour moyenner les temps
+### Build Accelerated (OpenMP)
+```bash
+cd accelerated
+make cpu_omp
+./transformer_cpu_omp 4 64 256 4 5
+```
 
-### Contrôle OpenMP
+### Build Accelerated (CUDA)
+```bash
+# Set up CUDA environment first
+export PATH=$PATH:/usr/local/cuda/bin
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/cuda/lib64:/usr/local/cuda/lib
+
+cd accelerated
+make cuda
+./transformer_cuda 4 64 256 4 5
+```
+
+## Performance Results (Jetson Orin Nano)
+
+| Version | Time | Throughput | Speedup |
+|---------|------|------------|---------|
+| Baseline (CPU) | 716 ms | 0.59 GFLOPS | 1x |
+| OpenMP (6 cores) | 138 ms | 3.09 GFLOPS | 5.2x |
+| **CUDA/cuBLAS** | **12 ms** | **34.67 GFLOPS** | **58x** |
+
+## Command-Line Parameters
 
 ```bash
-# Définir le nombre de threads
-export OMP_NUM_THREADS=8
-./transformer_cpu_omp 8 128 768 12 10
-
-# Différentes configurations
-OMP_NUM_THREADS=1 ./transformer_cpu_omp 8 128 768 12 5
-OMP_NUM_THREADS=4 ./transformer_cpu_omp 8 128 768 12 5
-OMP_NUM_THREADS=16 ./transformer_cpu_omp 8 128 768 12 5
+./transformer_* [B] [T] [C] [NH] [iterations]
 ```
 
-## 📊 Profiling et Analyse
+- `B`: Batch size (number of sequences processed in parallel)
+- `T`: Sequence length (tokens per sequence)
+- `C`: Embedding dimension
+- `NH`: Number of attention heads
+- `iterations`: Benchmark iterations
 
-### Profiling CPU avec gprof
+## Block-Level Parallelism
+
+### How It Works
+
+Transformer blocks can be executed in parallel by processing **multiple independent sequences simultaneously**. This is achieved through the **batch dimension (B)**:
+
+```
+Batch = 1:  Sequence_A → [Transformer Block] → Output_A
+
+Batch = 4:  Sequence_A → ┐                    ┌→ Output_A
+            Sequence_B → ├─[Transformer Block]┼→ Output_B  (parallel!)
+            Sequence_C → ├─                   ├→ Output_C
+            Sequence_D → ┘                    └→ Output_D
+```
+
+### Testing Parallel Block Execution
+
+Increase the batch size `B` to execute more blocks in parallel:
 
 ```bash
-# 1. Compiler avec profiling
-make profile
+# 1 block (sequential)
+./transformer_cuda 1 64 256 4 5
 
-# 2. Exécuter
-./transformer_cpu_profile 4 64 256 4 5
+# 4 blocks in parallel
+./transformer_cuda 4 64 256 4 5
 
-# 3. Analyser avec gprof
-gprof ./transformer_cpu_profile gmon.out > profile.txt
-less profile.txt
+# 8 blocks in parallel
+./transformer_cuda 8 64 256 4 5
+
+# 16 blocks in parallel (maximum GPU utilization)
+./transformer_cuda 16 64 256 4 5
 ```
 
-Cherchez dans le rapport :
-- **Flat profile** : temps passé dans chaque fonction
-- **Call graph** : qui appelle quoi et combien de fois
-- Identifier les fonctions prenant >5% du temps total
+**Note**: For stacked blocks (like BERT-12 layers), each block depends on the previous output, so they must run sequentially. Block-level parallelism applies to **independent sequences**, not stacked layers.
 
-### Profiling GPU avec Nsight
+## Documentation
 
-```bash
-# Nsight Systems (timeline général)
-nsys profile -o transformer_profile ./transformer_cuda
-
-# Nsight Compute (détail des kernels)
-ncu --set full -o transformer_kernel ./transformer_cuda
-
-# Visualiser avec GUI
-nsys-ui transformer_profile.nsys-rep
-ncu-ui transformer_kernel.ncu-rep
-```
-
-### Métriques Clés
-
-Le programme affiche automatiquement :
-- **Temps total et moyen** par itération
-- **GFLOPS** : débit de calcul (GigaFLOPs/seconde)
-- **Tokens/second** : débit en nombre de tokens traités
-- **Utilisation mémoire** : empreinte RAM/VRAM
-
-## 🧪 Validation de la Correctness
-
-Le code inclut une fonction `validate_tensors()` pour comparer les résultats :
-
-```c
-float max_diff;
-int valid = validate_tensors(cpu_output, gpu_output, N, 1e-4, &max_diff);
-printf("Validation: %s (max diff: %.6e)\n", 
-       valid ? "PASSED" : "FAILED", max_diff);
-```
-
-**Tolérance recommandée** :
-- `1e-4` pour `float32` (CPU vs GPU)
-- `1e-2` pour mixed precision
-- Vérifier les valeurs sample affichées en fin d'exécution
-
-## 📚 Ressources
-
-### Références Techniques
-
-- **llm.c** (Andrej Karpathy) : Implémentation C de référence
-  - [github.com/karpathy/llm.c](https://github.com/karpathy/llm.c)
-- **Attention Is All You Need** : Papier original Transformer
-  - [arxiv.org/abs/1706.03762](https://arxiv.org/abs/1706.03762)
-- **CUDA C Programming Guide** : Documentation officielle NVIDIA
-- **OpenMP Specification** : Standard de parallélisation CPU
-
-### Outils de Profiling
-
-- **gprof** : Profiler CPU classique (inclus avec GCC)
-- **Nsight Systems** : Timeline GPU/CPU (NVIDIA)
-- **Nsight Compute** : Analyse détaillée des kernels (NVIDIA)
-- **perf** : Profiler Linux avec compteurs matériels
-- **Valgrind/Cachegrind** : Analyse mémoire et cache
-
-## 📝 Notes Techniques
-
-### Choix d'Implémentation
-
-- **Attention bidirectionnelle** : Plus simple que causale (pas de masque)
-- **Pre-LayerNorm** : Architecture moderne (GPT-2+), plus stable
-- **GELU approximation** : Utilise `tanh`, plus rapide que `erf`
-- **Layout row-major** : Standard C, contiguïté mémoire optimale
-
-### Limitations Connues
-
-- Pas de backward pass (training) → focus sur l'inférence
-- Un seul bloc Transformer (pas un modèle complet)
-- Pas d'embeddings ou de couche de sortie
-- FP32 uniquement (pas de FP16/quantization)
-
-## 👥 Crédits
-
-- **Base de code** : Générée avec Claude Opus 4.5 (Anthropic)
-- **Inspiration** : llm.c par Andrej Karpathy
-- **Architecture** : Transformer (Vaswani et al., 2017)
-
-## 📄 Licence
-
-Ce projet est destiné à un usage éducatif uniquement.
-
----
-
-**Date de création** : Janvier 2026
+See `report.md` for complete analysis including:
+- Stage 2: Profiling and bottleneck analysis
+- Stage 3: Acceleration implementation details
+- Stage 4: Results analysis and future work

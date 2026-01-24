@@ -95,8 +95,16 @@ typedef struct {
 } TransformerActivations;
 
 // =============================================================================
-// Function Prototypes - Core Operations (CPU Sequential)
+// Function Prototypes - Core Operations
 // =============================================================================
+
+#ifdef USE_CUDA
+// CUDA/cuBLAS acceleration functions
+void cublas_init(void);
+void cublas_cleanup(void);
+void matmul_forward_cuda(float* out, const float* inp, const float* weight, 
+                         const float* bias, int B, int T, int in_features, int out_features);
+#endif
 
 // Matrix multiplication: out = inp @ weight + bias
 // inp: (B*T, in_features), weight: (in_features, out_features), bias: (out_features)
